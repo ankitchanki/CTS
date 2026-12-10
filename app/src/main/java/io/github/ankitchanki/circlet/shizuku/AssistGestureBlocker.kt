@@ -2,6 +2,8 @@ package io.github.ankitchanki.circlet.shizuku
 
 import android.content.Context
 import io.github.ankitchanki.circlet.config.AppConfig
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The system's own "swipe from a bottom corner to invoke the assistant" gesture (AOSP/Pixel
@@ -10,6 +12,7 @@ import io.github.ankitchanki.circlet.config.AppConfig
  * user's original value back afterwards.
  */
 object AssistGestureBlocker {
+    private val syncLock = Mutex()
     private const val SETTING = "assist_touch_gesture_enabled"
     /** Marker for "the setting did not exist", restored by deleting it. */
     private const val UNSET = "null"
@@ -40,11 +43,12 @@ object AssistGestureBlocker {
     }
 
     /** Applies the user's choice: blocked only while both the corner gesture and the option are on. */
-    suspend fun sync(context: Context): Boolean {
+    suspend fun sync(context: Context): Boolean = syncLock.withLock {
         val prefs = prefs(context)
         val gesture = prefs.getBoolean(AppConfig.KEY_CORNER_GESTURE, AppConfig.DEFAULT_CONFIG[AppConfig.KEY_CORNER_GESTURE] as Boolean)
         val wantBlock = prefs.getBoolean(AppConfig.KEY_BLOCK_ASSIST_GESTURE, AppConfig.DEFAULT_CONFIG[AppConfig.KEY_BLOCK_ASSIST_GESTURE] as Boolean)
-        return if (gesture && wantBlock) block(context) else restore(context)
+        val paused = prefs.getBoolean(AppConfig.KEY_GESTURES_PAUSED, false)
+        return@withLock if (gesture && !paused && wantBlock) block(context) else restore(context)
     }
 
     /**

@@ -57,6 +57,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -264,18 +265,6 @@ fun SettingsPage(
             }
         )
 
-        ListItem(
-            headlineContent = { Text(stringResource(R.string.async_trigger)) },
-            trailingContent = {
-                Switch(
-                    checked = appConfig[AppConfig.KEY_ASYNC_TRIGGER] as Boolean,
-                    onCheckedChange = {
-                        viewModel.updateAppConfig(AppConfig.KEY_ASYNC_TRIGGER, it)
-                    }
-                )
-            }
-        )
-
         val shizukuStatus by viewModel.shizukuStatus.collectAsState()
         val canDrawOverlays by viewModel.canDrawOverlays.collectAsState()
         val assistantResult by viewModel.assistantResult.collectAsState()
@@ -324,42 +313,6 @@ fun SettingsPage(
                             Text(stringResource(R.string.open))
                         }
                         ShizukuStatus.Granted -> Unit
-                    }
-                }
-            )
-
-            ListItem(
-                leadingContent = { Icon(painterResource(R.drawable.ic_trigger_service), contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.system_trigger_service)) },
-                trailingContent = {
-                    Box {
-                        var triggerServiceExpanded by remember { viewModel.triggerServiceExpanded }
-                        val selectedOption = TriggerService.entries[appConfig[AppConfig.KEY_TRIGGER_SERVICE] as Int].let {
-                            if (it.needsShizukuRoot && !shizukuIsRoot) "${it.name} → ${TriggerService.VIS.name}" else it.name
-                        }
-                        val options = TriggerService.getSupportedServices()
-
-                        TextButton(onClick = { triggerServiceExpanded = true }) {
-                            Text(text = selectedOption)
-                        }
-
-                        if (options.size <= 1) return@Box
-
-                        DropdownMenu(
-                            expanded = triggerServiceExpanded,
-                            onDismissRequest = { triggerServiceExpanded = false }
-                        ) {
-                            options.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option.name) },
-                                    enabled = !option.needsShizukuRoot || shizukuIsRoot,
-                                    onClick = {
-                                        triggerServiceExpanded = false
-                                        viewModel.updateAppConfig(AppConfig.KEY_TRIGGER_SERVICE, option.ordinal)
-                                    }
-                                )
-                            }
-                        }
                     }
                 }
             )
@@ -417,19 +370,27 @@ fun SettingsPage(
             }
         )
 
-        if (appConfig[AppConfig.KEY_CORNER_GESTURE] as Boolean && canDrawOverlays) {
-            CornerGestureGuide(onShowMe = { viewModel.showCornerHint() })
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.low_memory_gesture)) },
-                supportingContent = { Text(stringResource(R.string.low_memory_gesture_summary)) },
-                trailingContent = {
-                    Switch(
-                        checked = appConfig[AppConfig.KEY_LOW_MEMORY_GESTURE] as Boolean,
-                        onCheckedChange = { viewModel.updateAppConfig(AppConfig.KEY_LOW_MEMORY_GESTURE, it) }
-                    )
-                }
-            )
-        }
+        GestureControls(appConfig, canDrawOverlays, viewModel)
+
+        SectionHeader(stringResource(R.string.appearance_settings))
+        val showLauncherIcon by viewModel.showLauncherIcon.collectAsState()
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.show_launcher_icon)) },
+            supportingContent = { Text(stringResource(R.string.show_launcher_icon_summary)) },
+            trailingContent = {
+                Switch(checked = showLauncherIcon, onCheckedChange = viewModel::setLauncherIconVisible)
+            }
+        )
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.swipe_preview)) },
+            supportingContent = { Text(stringResource(R.string.swipe_preview_summary)) },
+            trailingContent = {
+                Switch(
+                    checked = !(appConfig[AppConfig.KEY_LOW_MEMORY_GESTURE] as Boolean),
+                    onCheckedChange = { viewModel.updateAppConfig(AppConfig.KEY_LOW_MEMORY_GESTURE, !it) }
+                )
+            }
+        )
 
         // Full edition only.
         if (BuildConfig.SHIZUKU) {
@@ -448,17 +409,80 @@ fun SettingsPage(
                 }
             )
 
+
+        }
+
+        var advancedExpanded by remember { mutableStateOf(false) }
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.advanced_settings)) },
+            trailingContent = {
+                TextButton(onClick = { advancedExpanded = !advancedExpanded }) {
+                    Text(stringResource(if (advancedExpanded) R.string.hide_settings else R.string.show_settings))
+                }
+            }
+        )
+        if (advancedExpanded) {
             ListItem(
-                headlineContent = { Text(stringResource(R.string.find_assist_settings)) },
-                supportingContent = {
-                    Text(stringResource(if (shizukuGranted) R.string.find_assist_settings_summary else R.string.requires_shizuku))
-                },
+                headlineContent = { Text(stringResource(R.string.async_trigger)) },
                 trailingContent = {
-                    TextButton(enabled = shizukuGranted, onClick = { viewModel.findAssistGestureSettings() }) {
-                        Text(stringResource(R.string.find))
-                    }
+                    Switch(
+                        checked = appConfig[AppConfig.KEY_ASYNC_TRIGGER] as Boolean,
+                        onCheckedChange = {
+                            viewModel.updateAppConfig(AppConfig.KEY_ASYNC_TRIGGER, it)
+                        }
+                    )
                 }
             )
+
+            if (BuildConfig.SHIZUKU) {
+                ListItem(
+                    leadingContent = { Icon(painterResource(R.drawable.ic_trigger_service), contentDescription = null) },
+                    headlineContent = { Text(stringResource(R.string.system_trigger_service)) },
+                    trailingContent = {
+                        Box {
+                            var triggerServiceExpanded by remember { viewModel.triggerServiceExpanded }
+                            val selectedOption = (TriggerService.entries.getOrNull(appConfig[AppConfig.KEY_TRIGGER_SERVICE] as Int) ?: TriggerService.VIS).let {
+                                if (it.needsShizukuRoot && !shizukuIsRoot) "${it.name} → ${TriggerService.VIS.name}" else it.name
+                            }
+                            val options = TriggerService.getSupportedServices()
+
+                            TextButton(onClick = { triggerServiceExpanded = true }) {
+                                Text(text = selectedOption)
+                            }
+
+                            if (options.size <= 1) return@Box
+
+                            DropdownMenu(
+                                expanded = triggerServiceExpanded,
+                                onDismissRequest = { triggerServiceExpanded = false }
+                            ) {
+                                options.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option.name) },
+                                        enabled = !option.needsShizukuRoot || shizukuIsRoot,
+                                        onClick = {
+                                            triggerServiceExpanded = false
+                                            viewModel.updateAppConfig(AppConfig.KEY_TRIGGER_SERVICE, option.ordinal)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                )
+
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.find_assist_settings)) },
+                    supportingContent = {
+                        Text(stringResource(if (shizukuGranted) R.string.find_assist_settings_summary else R.string.requires_shizuku))
+                    },
+                    trailingContent = {
+                        TextButton(enabled = shizukuGranted, onClick = { viewModel.findAssistGestureSettings() }) {
+                            Text(stringResource(R.string.find))
+                        }
+                    }
+                )
+            }
         }
 
     }
@@ -548,7 +572,7 @@ fun SliderSettingItem(
 
 /** Explains where the invisible corner zones are, with a diagram and a button that flashes them on screen. */
 @Composable
-fun CornerGestureGuide(onShowMe: () -> Unit) {
+fun CornerGestureGuide(onShowMe: () -> Unit, onTest: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -571,6 +595,9 @@ fun CornerGestureGuide(onShowMe: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 FilledTonalButton(onClick = onShowMe) {
                     Text(stringResource(R.string.corner_guide_show_me))
+                }
+                TextButton(onClick = onTest) {
+                    Text(stringResource(R.string.test_swipe))
                 }
             }
         }

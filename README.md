@@ -4,7 +4,7 @@
 
 **A Pixel-style corner swipe for Google's Circle to Search on Android 9–16, powered by Shizuku: no root, no LSPosed.**
 
-Swipe diagonally from a bottom corner and Circlet plays a Pixel-inspired animation. A multi-colour beam grows from the corner, a rainbow glow wraps the screen, and the haptics rise with your finger. Then Google's **native Circle to Search** opens, exactly as if you had tapped the Circlet icon.
+Swipe diagonally from an active bottom corner to open Google's **native Circle to Search**. Haptics follow the swipe. In **Appearance**, you can enable an optional preview with a multicolour beam and edge glow.
 
 [**⬇ Download the latest signed APK**](https://github.com/ankitchanki/CTS/releases/latest) (`Circlet-Full_…apk` or `Circlet-Lite_…apk`) · Package `io.github.ankitchanki.circlet`
 
@@ -95,7 +95,11 @@ Lite shows only the gesture and app settings; the Shizuku, trigger-service and a
   - `VIS`: works without Shizuku when Google is the default assistant. This is what the icon, tile and swipe use.
   - `CSService`: Android 15+. Needs Shizuku **started with root**, because the shell user lacks `ACCESS_CONTEXTUAL_SEARCH`, and a phone whose system has the contextual search service. Falls back to `VIS` otherwise.
 - **Set Google as default assistant**: one tap through Shizuku.
-- **Corner swipe gesture**: shows the corner zones.
+- **Corner swipe gesture**: enable the gesture, choose the left or right corner or both, and test a swipe from the setup guide.
+- **Pause corner gestures**: pause from Settings or add the dedicated tile using the Quick Settings edit screen. The existing launch tile still opens Circle to Search directly.
+- **Excluded apps**: grant Android Usage access and select the apps where the corner zones should turn off. Circlet checks the foreground app only while exclusions and corner gestures are enabled.
+- **Appearance**: hide the app drawer icon or turn on the optional swipe preview animation. To show the icon again, long-press a Circlet Quick Settings tile and turn on **Show app icon**. Leaving the preview off uses less memory.
+- **Advanced**: find async triggering, trigger-service selection, and the launcher assistant setting finder.
 - **Stop Gemini on corner swipe**: turns off Android's corner-assistant gesture while Circlet's gesture is on, and restores your setting when you turn it off. Pixel/AOSP launchers only.
 - **Find launcher assistant setting**: read-only search for assistant or corner gesture settings on your phone, with a Copy button.
 - **App settings**: launch and tile delays, vibration, async trigger, language.

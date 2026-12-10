@@ -12,6 +12,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
@@ -23,6 +24,8 @@ import io.github.ankitchanki.circlet.ui.activity.MainActivity
 import io.github.ankitchanki.circlet.ui.activity.SettingsActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -34,6 +37,11 @@ import kotlinx.coroutines.launch
  */
 class GestureOverlayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val preferences by lazy { getSharedPreferences(AppConfig.CONFIG_NAME, MODE_PRIVATE) }
+    private var exclusionsJob: Job? = null
+    private var testUntil = 0L
+    private var testTimeout: Job? = null
+    private var testGesture = false
     private lateinit var controller: CornerGestureController
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -41,12 +49,12 @@ class GestureOverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         startForegroundCompat()
-        val preferences = getSharedPreferences(AppConfig.CONFIG_NAME, MODE_PRIVATE)
         controller = CornerGestureController(
             context = this,
             scope = scope,
             lowMemoryMode = {
-                preferences.getBoolean(AppConfig.KEY_LOW_MEMORY_GESTURE, AppConfig.DEFAULT_LOW_MEMORY_GESTURE)
+                testGesture = isTesting()
+                testGesture || preferences.getBoolean(AppConfig.KEY_LOW_MEMORY_GESTURE, AppConfig.DEFAULT_LOW_MEMORY_GESTURE)
             },
             onInvoked = ::onInvoked,
         )
@@ -55,13 +63,54 @@ class GestureOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!cornersEnabled(this)) {
+        if (!cornersEnabled(this) || !Settings.canDrawOverlays(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
-        controller.attach()
-        if (intent?.action == ACTION_SHOW_HINT) controller.showHint()
+        if (intent?.action == ACTION_TEST_SWIPE) {
+            testUntil = SystemClock.elapsedRealtime() + TEST_WINDOW_MS
+            Toast.makeText(this, R.string.swipe_test_start, Toast.LENGTH_LONG).show()
+            testTimeout?.cancel()
+            testTimeout = scope.launch {
+                delay(TEST_WINDOW_MS)
+                Toast.makeText(this@GestureOverlayService, R.string.swipe_test_timeout, Toast.LENGTH_LONG).show()
+            }
+        }
+        refreshCorners(intent?.action == ACTION_SHOW_HINT || intent?.action == ACTION_TEST_SWIPE)
         return START_STICKY
+    }
+
+    private fun isTesting() = testUntil > SystemClock.elapsedRealtime()
+
+    private fun refreshCorners(showHint: Boolean) {
+        exclusionsJob?.cancel()
+        val corners = AppConfig.activeCorners(preferences.getInt(AppConfig.KEY_ACTIVE_CORNERS, 0))
+        val excludedApps = preferences.getStringSet(AppConfig.KEY_EXCLUDED_APPS, emptySet()).orEmpty()
+        if (excludedApps.isEmpty() || !ForegroundApp.hasAccess(this)) {
+            controller.attach(corners)
+            if (showHint) controller.showHint()
+            return
+        }
+
+        exclusionsJob = scope.launch {
+            val foreground = ForegroundApp(this@GestureOverlayService)
+            var firstCheck = true
+            var wasExcluded = false
+            while (true) {
+                val activePackage = withContext(Dispatchers.IO) {
+                    if (!ForegroundApp.hasAccess(this@GestureOverlayService)) null
+                    else runCatching { foreground.poll() }.getOrNull()
+                }
+                val excluded = activePackage in excludedApps
+                if (firstCheck || excluded != wasExcluded) {
+                    if (excluded) controller.detach() else controller.attach(corners)
+                }
+                if (firstCheck && showHint && !excluded) controller.showHint()
+                firstCheck = false
+                wasExcluded = excluded
+                delay(FOREGROUND_CHECK_MS)
+            }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -79,9 +128,17 @@ class GestureOverlayService : Service() {
         // The frozen frame only served the animation.
         release()
         frame?.recycle()
+        if (testGesture || isTesting()) {
+            testGesture = false
+            testUntil = 0L
+            testTimeout?.cancel()
+            Toast.makeText(this, R.string.swipe_test_success, Toast.LENGTH_LONG).show()
+            return
+        }
         scope.launch {
             // Let the compositor drop our layer so Google's own screenshot doesn't include it.
             delay(SYSTEM_TRIGGER_DELAY_MS)
+            if (!cornersEnabled(this@GestureOverlayService)) return@launch
             // Trigger from an activity, exactly like the app icon: Google treats an invocation
             // coming from a background service differently (it opened Lens instead).
             runCatching { startActivity(MainActivity.gestureIntent(this@GestureOverlayService)) }
@@ -118,30 +175,43 @@ class GestureOverlayService : Service() {
         private const val CHANNEL_ID = "corner_gesture"
         private const val NOTIFICATION_ID = 1
         private const val SYSTEM_TRIGGER_DELAY_MS = 120L
+        private const val FOREGROUND_CHECK_MS = 1_000L
+        private const val TEST_WINDOW_MS = 15_000L
+        private const val ACTION_TEST_SWIPE = "io.github.ankitchanki.circlet.action.TEST_SWIPE"
         private const val ACTION_SHOW_HINT = "io.github.ankitchanki.circlet.action.SHOW_HINT"
 
         /** Flashes the corner zones on screen so the user can see where to swipe. */
-        fun showHint(context: Context) {
+        fun showHint(context: Context) = startGuide(context, ACTION_SHOW_HINT)
+
+        fun testSwipe(context: Context) = startGuide(context, ACTION_TEST_SWIPE)
+
+        private fun startGuide(context: Context, action: String) {
             if (!cornersEnabled(context) || !Settings.canDrawOverlays(context)) return
             runCatching {
-                context.startForegroundService(Intent(context, GestureOverlayService::class.java).setAction(ACTION_SHOW_HINT))
-            }.onFailure { e -> Log.e(TAG, "showing corner hint failed", e) }
+                context.startForegroundService(Intent(context, GestureOverlayService::class.java).setAction(action))
+            }.onFailure {
+                Log.e(TAG, "starting corner guide failed", it)
+                Toast.makeText(context, R.string.gesture_setup_service_failed, Toast.LENGTH_LONG).show()
+            }
         }
 
-        private fun cornersEnabled(context: Context): Boolean =
-            context.getSharedPreferences(AppConfig.CONFIG_NAME, MODE_PRIVATE)
-                .getBoolean(AppConfig.KEY_CORNER_GESTURE, AppConfig.DEFAULT_CONFIG[AppConfig.KEY_CORNER_GESTURE] as Boolean)
+        private fun cornersEnabled(context: Context): Boolean {
+            val prefs = context.getSharedPreferences(AppConfig.CONFIG_NAME, MODE_PRIVATE)
+            return prefs.getBoolean(AppConfig.KEY_CORNER_GESTURE, false) &&
+                !prefs.getBoolean(AppConfig.KEY_GESTURES_PAUSED, false)
+        }
 
         /** Starts or stops the service to match the saved setting and the overlay permission. */
-        fun sync(context: Context) {
+        fun sync(context: Context): Boolean {
             val enabled = cornersEnabled(context)
             val intent = Intent(context, GestureOverlayService::class.java)
             if (enabled && Settings.canDrawOverlays(context)) {
-                runCatching { context.startForegroundService(intent) }
+                return runCatching { context.startForegroundService(intent) }
                     .onFailure { e -> Log.e(TAG, "starting gesture service failed", e) }
-            } else {
-                context.stopService(intent)
+                    .isSuccess
             }
+            context.stopService(intent)
+            return !enabled
         }
     }
 }
