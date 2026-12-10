@@ -53,7 +53,7 @@ object AppConfig {
     const val KEY_TRIGGER_SERVICE = "trigger_service"
     const val KEY_CORNER_GESTURE = "corner_gesture"
     const val KEY_LOW_MEMORY_GESTURE = "low_memory_gesture"
-    const val DEFAULT_LOW_MEMORY_GESTURE = false
+    const val DEFAULT_LOW_MEMORY_GESTURE = true
     const val KEY_BLOCK_ASSIST_GESTURE = "block_assist_gesture"
     /** Original value of the system assist gesture setting, kept while Circlet has it turned off. */
     const val KEY_SAVED_ASSIST_GESTURE = "saved_assist_gesture"
