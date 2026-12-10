@@ -52,6 +52,8 @@ object AppConfig {
     const val KEY_ASYNC_TRIGGER = "async_trigger"
     const val KEY_TRIGGER_SERVICE = "trigger_service"
     const val KEY_CORNER_GESTURE = "corner_gesture"
+    const val KEY_LOW_MEMORY_GESTURE = "low_memory_gesture"
+    const val DEFAULT_LOW_MEMORY_GESTURE = true
     const val KEY_BLOCK_ASSIST_GESTURE = "block_assist_gesture"
     /** Original value of the system assist gesture setting, kept while Circlet has it turned off. */
     const val KEY_SAVED_ASSIST_GESTURE = "saved_assist_gesture"
@@ -64,6 +66,7 @@ object AppConfig {
         KEY_ASYNC_TRIGGER to false,
         KEY_TRIGGER_SERVICE to TriggerService.VIS.ordinal,
         KEY_CORNER_GESTURE to false,
+        KEY_LOW_MEMORY_GESTURE to DEFAULT_LOW_MEMORY_GESTURE,
         KEY_BLOCK_ASSIST_GESTURE to true,
     )
 }

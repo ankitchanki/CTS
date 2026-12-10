@@ -41,7 +41,15 @@ class GestureOverlayService : Service() {
     override fun onCreate() {
         super.onCreate()
         startForegroundCompat()
-        controller = CornerGestureController(this, scope, ::onInvoked)
+        val preferences = getSharedPreferences(AppConfig.CONFIG_NAME, MODE_PRIVATE)
+        controller = CornerGestureController(
+            context = this,
+            scope = scope,
+            lowMemoryMode = {
+                preferences.getBoolean(AppConfig.KEY_LOW_MEMORY_GESTURE, AppConfig.DEFAULT_LOW_MEMORY_GESTURE)
+            },
+            onInvoked = ::onInvoked,
+        )
         // Keep the system assistant corner swipe (Gemini) from taking our gesture.
         scope.launch { AssistGestureBlocker.sync(this@GestureOverlayService) }
     }
@@ -62,8 +70,8 @@ class GestureOverlayService : Service() {
     }
 
     override fun onDestroy() {
-        controller.detach()
         scope.cancel()
+        controller.detach()
         super.onDestroy()
     }
 

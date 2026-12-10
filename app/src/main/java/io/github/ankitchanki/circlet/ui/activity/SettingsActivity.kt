@@ -419,6 +419,16 @@ fun SettingsPage(
 
         if (appConfig[AppConfig.KEY_CORNER_GESTURE] as Boolean && canDrawOverlays) {
             CornerGestureGuide(onShowMe = { viewModel.showCornerHint() })
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.low_memory_gesture)) },
+                supportingContent = { Text(stringResource(R.string.low_memory_gesture_summary)) },
+                trailingContent = {
+                    Switch(
+                        checked = appConfig[AppConfig.KEY_LOW_MEMORY_GESTURE] as Boolean,
+                        onCheckedChange = { viewModel.updateAppConfig(AppConfig.KEY_LOW_MEMORY_GESTURE, it) }
+                    )
+                }
+            )
         }
 
         // Full edition only.

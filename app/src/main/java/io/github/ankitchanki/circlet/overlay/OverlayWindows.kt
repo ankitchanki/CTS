@@ -12,9 +12,8 @@ import android.view.WindowManager.LayoutParams
 /** Layout params for the three overlay layers, kept in one place. */
 object OverlayWindows {
 
-    private val baseFlags = LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-        LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-        LayoutParams.FLAG_HARDWARE_ACCELERATED
+    private val baseFlags = LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_LAYOUT_NO_LIMITS
+    private val animationFlags = baseFlags or LayoutParams.FLAG_HARDWARE_ACCELERATED
 
     /**
      * Small touchable square in a bottom corner that receives the start of the swipe, lifted
@@ -49,13 +48,13 @@ object OverlayWindows {
 
     /** Full-screen drawing layer for the animation; never intercepts touches. */
     fun effects() = base(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
-        flags = baseFlags or LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE
+        flags = animationFlags or LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE
         title = "Circlet effects"
     }
 
     /** Full-screen interactive Circle to Search layer; focusable so it receives Back. */
     fun selection() = base(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
-        flags = baseFlags
+        flags = animationFlags
         title = "Circlet selection"
     }
 
