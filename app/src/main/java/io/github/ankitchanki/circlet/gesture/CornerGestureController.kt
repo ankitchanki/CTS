@@ -38,6 +38,7 @@ import kotlin.math.sin
 class CornerGestureController(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val lowMemoryMode: () -> Boolean,
     /**
      * Called once the invocation animation has finished. [frame] is the frozen screen, or null if
      * it could not be captured; ownership passes to the callee. Call [release] once the next layer
@@ -60,6 +61,7 @@ class CornerGestureController(
     private var capture: Deferred<Bitmap?>? = null
     private var revealJob: Job? = null
     private var animator: ValueAnimator? = null
+    private var useLowMemory = false
     /** True from activation or release until the effects layer is gone; new touches are ignored. */
     private var busy = false
     /** How far above the bottom edge the zones sit (navigation bar / gesture strip height). */
@@ -92,9 +94,12 @@ class CornerGestureController(
                 val fade = (3f * (1f - t)).coerceIn(0f, 1f)
                 cornerViews.forEach { it.hintAlpha = pulse * fade }
             }
-            addListener(onEnd { cornerViews.forEach { it.hintAlpha = 0f } })
-            start()
+            addListener(onEnd {
+                hintAnimator = null
+                cornerViews.forEach { it.hintAlpha = 0f }
+            })
         }
+        hintAnimator?.start()
     }
 
     /** Re-positions the zones after rotation or a navigation mode change. */
@@ -111,6 +116,7 @@ class CornerGestureController(
 
     fun detach() {
         animator?.cancel()
+        animator = null
         hintAnimator?.cancel()
         cornerViews.forEach { runCatching { windowManager.removeView(it) } }
         cornerViews.clear()
@@ -139,6 +145,8 @@ class CornerGestureController(
 
     private fun startGesture(corner: Corner) {
         haptics.reset()
+        useLowMemory = lowMemoryMode()
+        if (useLowMemory) return
         val view = EffectsView(context, corner).apply { visibility = View.INVISIBLE }
         runCatching { windowManager.addView(view, OverlayWindows.effects()) }
             .onFailure { e ->
@@ -189,11 +197,12 @@ class CornerGestureController(
             interpolator = DecelerateInterpolator()
             addUpdateListener { view.visuals = GestureVisualsModel.forProgress(it.animatedValue as Float) }
             addListener(onEnd { finishGesture() })
-            start()
         }
+        animator?.start()
     }
 
     private fun finishGesture() {
+        animator = null
         discardCapture()
         removeEffects()
         tracker.reset()
@@ -203,6 +212,12 @@ class CornerGestureController(
     /** Threshold reached before release: lock the viewport, flash the shimmer, hand off. */
     private fun onActivated() {
         busy = true
+        if (useLowMemory) {
+            haptics.activate()
+            finishGesture()
+            onInvoked(null) {}
+            return
+        }
         val view = effectsView ?: return finishGesture()
         view.visuals = GestureVisualsModel.forProgress(1f)
         haptics.activate()

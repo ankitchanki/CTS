@@ -49,6 +49,8 @@
     <string name="failed">Failed</string>
     <string name="gesture_settings">Gesture</string>
     <string name="corner_gesture">Corner swipe gesture</string>
+    <string name="low_memory_gesture">Low memory mode</string>
+    <string name="low_memory_gesture_summary">Launch Circle to Search without the swipe preview animation</string>
     <string name="corner_gesture_summary">Swipe diagonally inward from a bottom corner</string>
     <string name="overlay_permission_required">Allow \"Display over other apps\" to use the corner gesture</string>
     <string name="gesture_notification_channel">Corner gesture</string>
