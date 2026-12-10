@@ -98,7 +98,7 @@ Lite shows only the gesture and app settings; the Shizuku, trigger-service and a
 - **Corner swipe gesture**: enable the gesture, choose the left or right corner or both, and test a swipe from the setup guide.
 - **Pause corner gestures**: pause from Settings or add the dedicated tile using the Quick Settings edit screen. The existing launch tile still opens Circle to Search directly.
 - **Excluded apps**: grant Android Usage access and select the apps where the corner zones should turn off. Circlet checks the foreground app only while exclusions and corner gestures are enabled.
-- **Appearance**: turn on the optional swipe preview animation. Leaving it off uses less memory.
+- **Appearance**: hide the app drawer icon or turn on the optional swipe preview animation. To show the icon again, long-press a Circlet Quick Settings tile and turn on **Show app icon**. Leaving the preview off uses less memory.
 - **Advanced**: find async triggering, trigger-service selection, and the launcher assistant setting finder.
 - **Stop Gemini on corner swipe**: turns off Android's corner-assistant gesture while Circlet's gesture is on, and restores your setting when you turn it off. Pixel/AOSP launchers only.
 - **Find launcher assistant setting**: read-only search for assistant or corner gesture settings on your phone, with a Copy button.

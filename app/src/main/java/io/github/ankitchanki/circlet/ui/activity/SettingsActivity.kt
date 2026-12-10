@@ -373,6 +373,14 @@ fun SettingsPage(
         GestureControls(appConfig, canDrawOverlays, viewModel)
 
         SectionHeader(stringResource(R.string.appearance_settings))
+        val showLauncherIcon by viewModel.showLauncherIcon.collectAsState()
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.show_launcher_icon)) },
+            supportingContent = { Text(stringResource(R.string.show_launcher_icon_summary)) },
+            trailingContent = {
+                Switch(checked = showLauncherIcon, onCheckedChange = viewModel::setLauncherIconVisible)
+            }
+        )
         ListItem(
             headlineContent = { Text(stringResource(R.string.swipe_preview)) },
             supportingContent = { Text(stringResource(R.string.swipe_preview_summary)) },

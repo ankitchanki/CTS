@@ -1,9 +1,11 @@
 package io.github.ankitchanki.circlet.ui.viewmodel
 
 import android.app.Application
+import android.content.ComponentName
 import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.provider.Settings
 import androidx.compose.foundation.ScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,6 +36,24 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     val shizukuStatus: StateFlow<ShizukuStatus> = ShizukuManager.status
     val shizukuIsRoot: StateFlow<Boolean> = ShizukuManager.isRoot
+
+    private val launcherIcon = ComponentName(application.packageName, "${application.packageName}.LauncherIcon")
+    private val _showLauncherIcon = MutableStateFlow(isLauncherIconEnabled())
+    val showLauncherIcon: StateFlow<Boolean> = _showLauncherIcon
+
+    private fun isLauncherIconEnabled(): Boolean =
+        getApplication<Application>().packageManager.getComponentEnabledSetting(launcherIcon) !=
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+
+    fun setLauncherIconVisible(visible: Boolean) {
+        getApplication<Application>().packageManager.setComponentEnabledSetting(
+            launcherIcon,
+            if (visible) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP,
+        )
+        _showLauncherIcon.value = isLauncherIconEnabled()
+    }
 
     private val _assistantSetupStatus = MutableStateFlow(assistantSetupMessage(application))
     val assistantSetupStatus: StateFlow<Int> = _assistantSetupStatus
@@ -107,6 +127,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     /** Re-reads permission state, e.g. when returning from Shizuku or system settings. */
     fun refreshPermissions() {
+        _showLauncherIcon.value = isLauncherIconEnabled()
         _assistantSetupStatus.value = assistantSetupMessage(getApplication())
         _usageAccess.value = ForegroundApp.hasAccess(getApplication())
         ShizukuManager.refresh()

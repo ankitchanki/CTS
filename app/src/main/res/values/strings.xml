@@ -95,4 +95,6 @@
     <string name="gesture_setup_assistant">Check that Google is your default digital assistant. You can test swipe detection separately.</string>
     <string name="gesture_setup_ready">Google is configured. Test a swipe to check the corner zones.</string>
     <string name="gesture_setup_service_failed">Circlet could not start the corner gesture service.</string>
+    <string name="show_launcher_icon">Show app icon</string>
+    <string name="show_launcher_icon_summary">If you hide the icon, long-press a Circlet Quick Settings tile to reopen Settings.</string>
 </resources>
