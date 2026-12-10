@@ -43,7 +43,16 @@ enum class TriggerService(val isSupported: Boolean, val needsShizukuRoot: Boolea
     }
 }
 
+enum class ActiveCorners { Both, Left, Right }
+
 object AppConfig {
+    const val KEY_ACTIVE_CORNERS = "active_corners"
+    const val KEY_GESTURES_PAUSED = "gestures_paused"
+    const val KEY_EXCLUDED_APPS = "excluded_apps"
+
+    fun activeCorners(value: Int): ActiveCorners =
+        ActiveCorners.entries.getOrNull(value) ?: ActiveCorners.Both
+
     const val CONFIG_NAME = "app_config"
     const val KEY_LANGUAGE = "language"
     const val KEY_DEFAULT_DELAY = "default_delay"
@@ -66,6 +75,9 @@ object AppConfig {
         KEY_ASYNC_TRIGGER to false,
         KEY_TRIGGER_SERVICE to TriggerService.VIS.ordinal,
         KEY_CORNER_GESTURE to false,
+        KEY_ACTIVE_CORNERS to ActiveCorners.Both.ordinal,
+        KEY_GESTURES_PAUSED to false,
+        KEY_EXCLUDED_APPS to emptySet<String>(),
         KEY_LOW_MEMORY_GESTURE to DEFAULT_LOW_MEMORY_GESTURE,
         KEY_BLOCK_ASSIST_GESTURE to true,
     )

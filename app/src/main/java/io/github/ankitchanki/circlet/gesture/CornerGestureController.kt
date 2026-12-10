@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import io.github.ankitchanki.circlet.config.ActiveCorners
 import io.github.ankitchanki.circlet.overlay.CornerTouchView
 import io.github.ankitchanki.circlet.overlay.EffectsView
 import io.github.ankitchanki.circlet.overlay.OverlayWindows
@@ -60,6 +61,7 @@ class CornerGestureController(
     private var effectsView: EffectsView? = null
     private var capture: Deferred<Bitmap?>? = null
     private var revealJob: Job? = null
+    private var activationJob: Job? = null
     private var animator: ValueAnimator? = null
     private var useLowMemory = false
     /** True from activation or release until the effects layer is gone; new touches are ignored. */
@@ -67,12 +69,21 @@ class CornerGestureController(
     /** How far above the bottom edge the zones sit (navigation bar / gesture strip height). */
     private var bottomInset = 0
 
-    fun attach() {
-        if (cornerViews.isNotEmpty()) return
+    private var attachedCorners: ActiveCorners? = null
+
+    fun attach(corners: ActiveCorners) {
+        if (attachedCorners == corners && cornerViews.isNotEmpty()) return
+        detach()
+        attachedCorners = corners
         bottomInset = OverlayWindows.bottomSystemInset(context)
         val size = dp(ZONE_SIZE_DP).toInt()
-        for (gravity in intArrayOf(Gravity.START, Gravity.END)) {
-            val view = CornerTouchView(context, leftCorner = gravity == Gravity.START, onTouch = ::onCornerTouch).apply { tag = gravity }
+        val sides = when (corners) {
+            ActiveCorners.Both -> intArrayOf(Gravity.LEFT, Gravity.RIGHT)
+            ActiveCorners.Left -> intArrayOf(Gravity.LEFT)
+            ActiveCorners.Right -> intArrayOf(Gravity.RIGHT)
+        }
+        for (gravity in sides) {
+            val view = CornerTouchView(context, leftCorner = gravity == Gravity.LEFT, onTouch = ::onCornerTouch).apply { tag = gravity }
             runCatching { windowManager.addView(view, OverlayWindows.cornerZone(size, gravity, bottomInset)) }
                 .onSuccess { cornerViews += view }
                 .onFailure { e -> Log.e(TAG, "adding corner window failed", e) }
@@ -115,6 +126,9 @@ class CornerGestureController(
     }
 
     fun detach() {
+        attachedCorners = null
+        activationJob?.cancel()
+        activationJob = null
         animator?.cancel()
         animator = null
         hintAnimator?.cancel()
@@ -221,7 +235,7 @@ class CornerGestureController(
         val view = effectsView ?: return finishGesture()
         view.visuals = GestureVisualsModel.forProgress(1f)
         haptics.activate()
-        scope.launch {
+        activationJob = scope.launch {
             val job = capture
             val frame = job?.let { withTimeoutOrNull(CAPTURE_TIMEOUT_MS) { it.await() } }
             if (frame == null) job?.cancel()

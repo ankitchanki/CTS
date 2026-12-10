@@ -1,6 +1,7 @@
 package io.github.ankitchanki.circlet.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
 import android.content.Context.MODE_PRIVATE
 import android.content.SharedPreferences
 import android.provider.Settings
@@ -10,13 +11,14 @@ import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.ankitchanki.circlet.R
 import io.github.ankitchanki.circlet.config.AppConfig
 import io.github.ankitchanki.circlet.config.Language
 import io.github.ankitchanki.circlet.overlay.GestureOverlayService
+import io.github.ankitchanki.circlet.overlay.ForegroundApp
 import io.github.ankitchanki.circlet.shizuku.AssistGestureBlocker
 import io.github.ankitchanki.circlet.shizuku.ShizukuManager
 import io.github.ankitchanki.circlet.shizuku.ShizukuStatus
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +34,18 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     val shizukuStatus: StateFlow<ShizukuStatus> = ShizukuManager.status
     val shizukuIsRoot: StateFlow<Boolean> = ShizukuManager.isRoot
+
+    private val _assistantSetupStatus = MutableStateFlow(assistantSetupMessage(application))
+    val assistantSetupStatus: StateFlow<Int> = _assistantSetupStatus
+
+    private val _usageAccess = MutableStateFlow(ForegroundApp.hasAccess(application))
+    val usageAccess: StateFlow<Boolean> = _usageAccess
+
+    private val pauseListener = SharedPreferences.OnSharedPreferenceChangeListener { preferences, key ->
+        if (key == AppConfig.KEY_GESTURES_PAUSED) {
+            _appConfig.value = _appConfig.value + (key to preferences.getBoolean(key, false))
+        }
+    }
 
     private val _canDrawOverlays = MutableStateFlow(Settings.canDrawOverlays(application))
     val canDrawOverlays: StateFlow<Boolean> = _canDrawOverlays
@@ -54,6 +68,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     init {
         appConfigPref = application.getSharedPreferences(AppConfig.CONFIG_NAME, MODE_PRIVATE)
+        appConfigPref.registerOnSharedPreferenceChangeListener(pauseListener)
         _appConfig.value = AppConfig.DEFAULT_CONFIG + appConfigPref.all.filterValues { it != null }.mapValues { it.value as Any }
         _locale.value = Language.entries[_appConfig.value[AppConfig.KEY_LANGUAGE] as Int].toLocale()
     }
@@ -66,21 +81,34 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 this[key] = value
             }
         }
-        viewModelScope.launch(Dispatchers.IO) {
-            when (value) {
-                is Long -> appConfigPref.edit().putLong(key, value).commit()
-                is Int -> appConfigPref.edit().putInt(key, value).commit()
-                is Boolean -> appConfigPref.edit().putBoolean(key, value).commit()
-            }
-            if (key == AppConfig.KEY_CORNER_GESTURE || key == AppConfig.KEY_BLOCK_ASSIST_GESTURE) {
-                launch(Dispatchers.Main) { GestureOverlayService.sync(getApplication()) }
-                AssistGestureBlocker.sync(getApplication())
-            }
+        val editor = appConfigPref.edit()
+        when (value) {
+            is Long -> editor.putLong(key, value)
+            is Int -> editor.putInt(key, value)
+            is Boolean -> editor.putBoolean(key, value)
+            is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
         }
+        editor.apply()
+        when (key) {
+            AppConfig.KEY_CORNER_GESTURE, AppConfig.KEY_BLOCK_ASSIST_GESTURE,
+            AppConfig.KEY_GESTURES_PAUSED -> {
+                GestureOverlayService.sync(getApplication())
+                viewModelScope.launch { AssistGestureBlocker.sync(getApplication()) }
+            }
+            AppConfig.KEY_ACTIVE_CORNERS, AppConfig.KEY_EXCLUDED_APPS ->
+                GestureOverlayService.sync(getApplication())
+        }
+    }
+
+    override fun onCleared() {
+        appConfigPref.unregisterOnSharedPreferenceChangeListener(pauseListener)
+        super.onCleared()
     }
 
     /** Re-reads permission state, e.g. when returning from Shizuku or system settings. */
     fun refreshPermissions() {
+        _assistantSetupStatus.value = assistantSetupMessage(getApplication())
+        _usageAccess.value = ForegroundApp.hasAccess(getApplication())
         ShizukuManager.refresh()
         _canDrawOverlays.value = Settings.canDrawOverlays(getApplication())
         GestureOverlayService.sync(getApplication())
@@ -111,6 +139,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     /** Flashes the corner zones on screen. */
+    fun testSwipe() = GestureOverlayService.testSwipe(getApplication())
+
     fun showCornerHint() {
         GestureOverlayService.showHint(getApplication())
     }
@@ -139,4 +169,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     companion object {
         private const val HINT_AFTER_ENABLE_MS = 900L
     }
+}
+
+private fun assistantSetupMessage(context: Context): Int {
+    val google = "com.google.android.googlequicksearchbox"
+    val enabled = runCatching { context.packageManager.getApplicationInfo(google, 0).enabled }
+        .getOrDefault(false)
+    if (!enabled) return R.string.gesture_setup_google_missing
+    val assistant = Settings.Secure.getString(context.contentResolver, "voice_interaction_service")
+    return if (assistant?.substringBefore('/') == google) R.string.gesture_setup_ready
+    else R.string.gesture_setup_assistant
 }
