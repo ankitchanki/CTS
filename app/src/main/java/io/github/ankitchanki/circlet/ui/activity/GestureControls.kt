@@ -6,6 +6,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.ankitchanki.circlet.R
 import io.github.ankitchanki.circlet.config.ActiveCorners
@@ -175,14 +177,21 @@ private fun ExcludedAppsDialog(
                 val choices = installed + (exclusions - installedPackages).sorted().map { it to it }
                 LazyColumn(Modifier.height(320.dp)) {
                     items(choices, key = { it.first }) { (packageName, label) ->
+                        val checked = packageName in selected
+                        val onToggle: (Boolean) -> Unit = { isChecked ->
+                            selected = if (isChecked) selected + packageName else selected - packageName
+                        }
                         ListItem(
+                            modifier = Modifier.toggleable(
+                                value = checked,
+                                role = Role.Checkbox,
+                                onValueChange = onToggle,
+                            ),
                             headlineContent = { Text(label) },
                             trailingContent = {
                                 Checkbox(
-                                    checked = packageName in selected,
-                                    onCheckedChange = { checked ->
-                                        selected = if (checked) selected + packageName else selected - packageName
-                                    },
+                                    checked = checked,
+                                    onCheckedChange = null,
                                 )
                             },
                         )

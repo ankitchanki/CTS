@@ -115,7 +115,10 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
     var showAboutDialog by remember { viewModel.showAboutDialog }
 
     var topAppBarState = remember { viewModel.topAppBarState }
-    val appIcon = LocalContext.current.packageManager.getApplicationIcon(LocalContext.current.applicationInfo.packageName)
+    val appContext = LocalContext.current
+    val appIcon = remember(appContext.packageName) {
+        appContext.packageManager.getApplicationIcon(appContext.packageName)
+    }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(topAppBarState)
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -305,10 +308,12 @@ fun SettingsPage(
                             Text(stringResource(R.string.open))
                         }
                         ShizukuStatus.NotInstalled -> TextButton(onClick = {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/"))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/"))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
                         }) {
                             Text(stringResource(R.string.open))
                         }
@@ -358,12 +363,14 @@ fun SettingsPage(
                     checked = appConfig[AppConfig.KEY_CORNER_GESTURE] as Boolean,
                     onCheckedChange = { enabled ->
                         viewModel.setCornerGesture(enabled) {
-                            context.startActivity(
-                                Intent(
-                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:${context.packageName}")
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}")
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
                         }
                     }
                 )
@@ -371,6 +378,24 @@ fun SettingsPage(
         )
 
         GestureControls(appConfig, canDrawOverlays, viewModel)
+
+        // Full edition only.
+        if (BuildConfig.SHIZUKU) {
+            ListItem(
+                leadingContent = { Icon(painterResource(R.drawable.ic_assistant), contentDescription = null) },
+                headlineContent = { Text(stringResource(R.string.block_assist_gesture)) },
+                supportingContent = {
+                    Text(stringResource(if (shizukuGranted) R.string.block_assist_gesture_summary else R.string.requires_shizuku))
+                },
+                trailingContent = {
+                    Switch(
+                        enabled = shizukuGranted,
+                        checked = appConfig[AppConfig.KEY_BLOCK_ASSIST_GESTURE] as Boolean,
+                        onCheckedChange = { viewModel.updateAppConfig(AppConfig.KEY_BLOCK_ASSIST_GESTURE, it) }
+                    )
+                }
+            )
+        }
 
         SectionHeader(stringResource(R.string.appearance_settings))
         val showLauncherIcon by viewModel.showLauncherIcon.collectAsState()
@@ -391,26 +416,6 @@ fun SettingsPage(
                 )
             }
         )
-
-        // Full edition only.
-        if (BuildConfig.SHIZUKU) {
-            ListItem(
-                leadingContent = { Icon(painterResource(R.drawable.ic_assistant), contentDescription = null) },
-                headlineContent = { Text(stringResource(R.string.block_assist_gesture)) },
-                supportingContent = {
-                    Text(stringResource(if (shizukuGranted) R.string.block_assist_gesture_summary else R.string.requires_shizuku))
-                },
-                trailingContent = {
-                    Switch(
-                        enabled = shizukuGranted,
-                        checked = appConfig[AppConfig.KEY_BLOCK_ASSIST_GESTURE] as Boolean,
-                        onCheckedChange = { viewModel.updateAppConfig(AppConfig.KEY_BLOCK_ASSIST_GESTURE, it) }
-                    )
-                }
-            )
-
-
-        }
 
         var advancedExpanded by remember { mutableStateOf(false) }
         ListItem(

@@ -90,23 +90,27 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         appConfigPref = application.getSharedPreferences(AppConfig.CONFIG_NAME, MODE_PRIVATE)
         appConfigPref.registerOnSharedPreferenceChangeListener(pauseListener)
         _appConfig.value = AppConfig.DEFAULT_CONFIG + appConfigPref.all.filterValues { it != null }.mapValues { it.value as Any }
-        _locale.value = Language.entries[_appConfig.value[AppConfig.KEY_LANGUAGE] as Int].toLocale()
+        _locale.value = languageFor(_appConfig.value[AppConfig.KEY_LANGUAGE]).toLocale()
     }
 
+    private fun languageFor(value: Any?): Language =
+        (value as? Int)?.let(Language.entries::getOrNull) ?: Language.FollowSystem
+
     fun updateAppConfig(key: String, value: Any) {
-        if (key == AppConfig.KEY_LANGUAGE) {
-            _locale.value = Language.entries[value as Int].toLocale()
+        val storedValue = if (key == AppConfig.KEY_LANGUAGE) {
+            val language = languageFor(value)
+            _locale.value = language.toLocale()
+            language.ordinal
         } else {
-            _appConfig.value = _appConfig.value.toMutableMap().apply {
-                this[key] = value
-            }
+            value
         }
+        _appConfig.value = _appConfig.value + (key to storedValue)
         val editor = appConfigPref.edit()
-        when (value) {
-            is Long -> editor.putLong(key, value)
-            is Int -> editor.putInt(key, value)
-            is Boolean -> editor.putBoolean(key, value)
-            is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+        when (storedValue) {
+            is Long -> editor.putLong(key, storedValue)
+            is Int -> editor.putInt(key, storedValue)
+            is Boolean -> editor.putBoolean(key, storedValue)
+            is Set<*> -> editor.putStringSet(key, storedValue.filterIsInstance<String>().toSet())
         }
         editor.apply()
         when (key) {
