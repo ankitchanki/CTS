@@ -20,7 +20,7 @@ internal class ForegroundApp(context: Context) {
             lastQuery = now - INITIAL_LOOKBACK_MS
             currentPackage = null
         }
-        val events = usage.queryEvents(lastQuery, now) ?: return null
+        val events = usage.queryEvents(lastQuery, now) ?: return currentPackage
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
